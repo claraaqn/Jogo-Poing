@@ -1,4 +1,4 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     // Elementos do jogo
     const ball = document.getElementById('ball');
     const paddle = document.getElementById('paddle');
@@ -13,30 +13,49 @@ document.addEventListener('DOMContentLoaded', () => {
     let ballDX = BALL_SPEED, ballDY = BALL_SPEED;
     let paddleX = 160;
     let score = 0;
-    let leftPressed = false, rightPressed = false;
     
     // Posiciona elementos iniciais
     ball.style.left = ballX + 'px';
     ball.style.top = ballY + 'px';
     paddle.style.left = paddleX + 'px';
     
-    // Controles
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'ArrowLeft') leftPressed = true;
-        if (e.key === 'ArrowRight') rightPressed = true;
-    });
-    
-    document.addEventListener('keyup', (e) => {
-        if (e.key === 'ArrowLeft') leftPressed = false;
-        if (e.key === 'ArrowRight') rightPressed = false;
-    });
+    // Conexão com Arduino
+    let port;
+    try {
+        port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 9600 });
+        const reader = port.readable.getReader();
+        
+        async function readSerial() {
+            while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                
+                const text = new TextDecoder().decode(value);
+                if (text.includes("LEFT")) {
+                    paddleX = Math.max(0, paddleX - PADDLE_SPEED);
+                }
+                if (text.includes("RIGHT")) {
+                    paddleX = Math.min(320, paddleX + PADDLE_SPEED);
+                }
+                paddle.style.left = paddleX + 'px';
+            }
+        }
+        
+        readSerial();
+    } catch (err) {
+        console.error("Erro na conexão serial:", err);
+        alert("Falha ao conectar com Arduino. Usando teclado como fallback.");
+        
+        // Fallback para teclado
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft') paddleX = Math.max(0, paddleX - PADDLE_SPEED);
+            if (e.key === 'ArrowRight') paddleX = Math.min(320, paddleX + PADDLE_SPEED);
+            paddle.style.left = paddleX + 'px';
+        });
+    }
     
     function update() {
-        // Move a barra
-        if (leftPressed) paddleX = Math.max(0, paddleX - PADDLE_SPEED);
-        if (rightPressed) paddleX = Math.min(320, paddleX + PADDLE_SPEED);
-        paddle.style.left = paddleX + 'px';
-        
         // Move a bola
         ballX += ballDX;
         ballY += ballDY;
